@@ -1,0 +1,18 @@
+[project]
+name = "unknot"
+version = "0.1.0"
+description = "Toolkit for analyzing mechanical disassembly puzzles"
+authors = [
+    {name = "Ansel Horn", email = "dev@cahorn.net"},
+]
+dependencies = [
+    "numpy>=1.25.2",
+    "matplotlib>=3.8.0",
+]
+requires-python = ">=3.11"
+readme = "README.md"
+license = {text = "LGPL-2.1-or-later"}
+
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
