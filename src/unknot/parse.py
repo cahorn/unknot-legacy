@@ -1,4 +1,5 @@
 import json
+import string
 
 import numpy as np
 
@@ -24,6 +25,8 @@ def piece_from_builtins(data):
     if data.get("type") == "sparse":
         offsets = np.array(data.get("data"), dtype=puzzle.DTYPE_OFFSET)
         return piece_from_sparse(offsets)
+    elif data.get("type") == "dense":
+        return piece_from_dense(data.get("data"))
     else:
         raise ValueError(f"no valid datatype: {data}")
     pass
@@ -36,3 +39,14 @@ def piece_from_sparse(offsets):
     for index in offsets:
         piece[*index] = True
     return piece
+
+
+def piece_from_dense(data):
+    data = [
+        [
+            [character for character in line if character not in string.whitespace]
+            for line in layer
+        ]
+        for layer in data
+    ]
+    return np.flip(np.swapaxes(np.array(data), 0, 2), 1) != "."
