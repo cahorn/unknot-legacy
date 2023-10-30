@@ -22,11 +22,11 @@ class Matplotlib(Visualizer):
         ax.set_zlabel("z")
         # Determine which voxels are filled by the puzzle
         puzzle = puzzle.asarray()
-        voxels = puzzle > 0
+        voxels = puzzle >= 0
         # Get the default color cycler and color each piece a different color
         prop_cycle = plt.rcParams["axes.prop_cycle"]
         colors = prop_cycle.by_key()["color"]
-        facecolors = np.vectorize(lambda i: colors[i])(puzzle)
+        facecolors = np.vectorize(lambda i: colors[i + 1])(puzzle)
         # Plot and show the puzzle
         ax.voxels(voxels, facecolors=facecolors, edgecolor="black")
         ax.set_aspect("equal")

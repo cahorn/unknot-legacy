@@ -1,8 +1,11 @@
+import collections
+import itertools
+
 import numpy as np
 
 DTYPE_OFFSET = np.dtype(int)
 DTYPE_PIECE = np.dtype(bool)
-DTYPE_PUZZLE = np.dtype("B")
+DTYPE_PUZZLE = np.dtype("b")
 
 
 class Puzzle:
@@ -42,12 +45,44 @@ class Puzzle:
         return self.maximum - self.minimum
 
     def asarray(self):
-        array = np.zeros(self.shape, dtype=DTYPE_PUZZLE)
+        return self.assemble()[0]
+
+    def assemble(self):
+        puzzle = np.full(self.shape, -1, dtype=DTYPE_PUZZLE)
+        collisions = collections.defaultdict(set)
+        # Iterate over pieces and offsets, enumerating corresponding indices
         for index, (piece, offset) in enumerate(zip(self.pieces, self.offsets)):
+            # For each piece, construct a bbox for locating the piece in the puzzle
             ranges = zip(self.origin + offset, self.origin + offset + piece.shape)
-            slices = tuple([slice(start, stop) for start, stop in ranges])
-            array[slices][piece] = index + 1
-        return array
+            bbox = tuple([slice(start, stop) for start, stop in ranges])
+            # Record any collisions with other pieces already located in the puzzle
+            for collision in np.unique(puzzle[bbox][piece]):
+                if collision >= 0:
+                    collisions[index].add(collision)
+                    collisions[collision].add(index)
+            # Copy the piece into the larger puzzle
+            puzzle[bbox][piece] = index
+        return puzzle, collisions
+
+    def collisions(self):
+        return self.assemble()[1]
+
+    def neighbors(self):
+        neighbors = []
+        # Construct the powerset of all possible subsets of pieces
+        indices = list(range(1, len(self.offsets)))
+        combos = [itertools.combinations(indices, n + 1) for n in range(len(indices))]
+        powerset = itertools.chain.from_iterable(combos)
+        # Iterate over the Cartesian product of piece subsets, 3 axes, and 2 directions
+        for pieces, axis, delta in itertools.product(powerset, range(3), [-1, 1]):
+            # Create a new neighbor by moving pieces along that axis in that direction
+            new_offsets = self.offsets.copy()
+            new_offsets[tuple((pieces, (axis,) * len(pieces)))] += delta
+            neighbor = Puzzle(self.pieces, new_offsets)
+            # Collect neighbors that are valid, with no collisions between pieces
+            if not neighbor.collisions():
+                neighbors.append(neighbor)
+        return neighbors
 
 
 def validate_offsets(offsets, only_positive=False):
