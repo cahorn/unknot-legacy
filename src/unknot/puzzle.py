@@ -1,6 +1,7 @@
 import collections
-import itertools
+import math
 
+import networkx as nx
 import numpy as np
 
 DTYPE_OFFSET = np.dtype(int)
@@ -22,6 +23,9 @@ class Puzzle:
         validate_offsets(offsets)
         padding = np.zeros((length - len(offsets), 3), dtype=DTYPE_OFFSET)
         return np.vstack((offsets, padding) if not above else (padding, offsets))
+
+    def __len__(self):
+        return len(self.pieces)
 
     @property
     def bounds(self):
@@ -45,43 +49,63 @@ class Puzzle:
         return self.maximum - self.minimum
 
     def asarray(self):
-        return self.assemble()[0]
-
-    def assemble(self):
-        puzzle = np.full(self.shape, -1, dtype=DTYPE_PUZZLE)
-        collisions = collections.defaultdict(set)
+        array = np.full(self.shape, -1, dtype=DTYPE_PUZZLE)
         # Iterate over pieces and offsets, enumerating corresponding indices
         for index, (piece, offset) in enumerate(zip(self.pieces, self.offsets)):
             # For each piece, construct a bbox for locating the piece in the puzzle
             ranges = zip(self.origin + offset, self.origin + offset + piece.shape)
             bbox = tuple([slice(start, stop) for start, stop in ranges])
-            # Record any collisions with other pieces already located in the puzzle
-            for collision in np.unique(puzzle[bbox][piece]):
-                if collision >= 0:
-                    collisions[index].add(collision)
-                    collisions[collision].add(index)
             # Copy the piece into the larger puzzle
-            puzzle[bbox][piece] = index
-        return puzzle, collisions
+            array[bbox][piece] = index
+        return array
 
-    def collisions(self):
-        return self.assemble()[1]
+    def collisions(self, axis, delta=math.inf):
+        def collisions1d(pieces):
+            result = collections.defaultdict(set)
+            # Iterate through the pieces, tracking the space to the previous piece
+            previous, space = None, 0
+            for current in pieces:
+                # Count up empty space during iteration
+                if current < 0:
+                    space += 1
+                else:
+                    # Record a collision if the space between pieces is less than delta
+                    if previous is not None and current != previous and space < delta:
+                        result[previous].add(current)
+                    previous, space = current, 0
+            return result
+
+        # Sweep the puzzle along the selected axis, then aggregate all found collisions
+        collisions = np.apply_along_axis(collisions1d, axis, self.asarray()).flatten()
+        return {k: set.union(*[c[k] for c in collisions]) for k in range(len(self))}
 
     def neighbors(self):
+        def inverted(dict):
+            inverted = collections.defaultdict(set)
+            for k, v in dict.items():
+                inverted[v].add(k)
+            return inverted
+
         neighbors = []
-        # Construct the powerset of all possible subsets of pieces
-        indices = list(range(1, len(self.offsets)))
-        combos = [itertools.combinations(indices, n + 1) for n in range(len(indices))]
-        powerset = itertools.chain.from_iterable(combos)
-        # Iterate over the Cartesian product of piece subsets, 3 axes, and 2 directions
-        for pieces, axis, delta in itertools.product(powerset, range(3), [-1, 1]):
-            # Create a new neighbor by moving pieces along that axis in that direction
-            new_offsets = self.offsets.copy()
-            new_offsets[tuple((pieces, (axis,) * len(pieces)))] += delta
-            neighbor = Puzzle(self.pieces, new_offsets)
-            # Collect neighbors that are valid, with no collisions between pieces
-            if not neighbor.collisions():
-                neighbors.append(neighbor)
+        for axis in range(3):
+            # Construct a directed collision graph
+            collisions = nx.DiGraph()
+            collisions.add_nodes_from(range(len(self)))
+            collisions.add_edges_from(
+                (a, b) for a, s in self.collisions(axis, 1).items() for b in s
+            )
+            # Group pieces that must move together based on collision dependencies
+            groups = nx.condensation(collisions)
+            if groups.order() > 1:
+                # Find the smallest subgroups of all pieces that can move immediately
+                leaves = list(filter(lambda n: not groups.out_edges(n), groups))
+                pieces_of = inverted(groups.graph["mapping"])
+                for leaf in leaves:
+                    pieces = tuple(pieces_of[leaf])
+                    # Create new neighbors formed by moving those groups
+                    new_offsets = self.offsets.copy()
+                    new_offsets[(pieces, (axis,) * len(pieces))] += 1
+                    neighbors.append(Puzzle(self.pieces, new_offsets))
         return neighbors
 
 
