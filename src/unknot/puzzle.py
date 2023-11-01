@@ -1,4 +1,5 @@
 import collections
+import itertools
 import math
 
 import networkx as nx
@@ -13,19 +14,32 @@ class Puzzle:
     def __init__(self, pieces, offsets=None):
         self.pieces = pieces
         if offsets is None or len(offsets) == 0:
-            self.offsets = np.zeros((len(pieces), 3), dtype=DTYPE_OFFSET)
+            self.offsets = np.zeros((len(self), 3), dtype=DTYPE_OFFSET)
         else:
             validate_offsets(offsets)
-            self.offsets = self._pad_offsets(offsets, len(pieces))
+            self.offsets = offsets
+            self._pad_offsets()
+            self._normalize_offsets()
 
-    @staticmethod
-    def _pad_offsets(offsets, length, above=False):
-        validate_offsets(offsets)
-        padding = np.zeros((length - len(offsets), 3), dtype=DTYPE_OFFSET)
-        return np.vstack((offsets, padding) if not above else (padding, offsets))
+    def _normalize_offsets(self):
+        first = self.offsets[0]
+        correction = np.vstack(list(itertools.repeat(-first, len(self))))
+        self.offsets = self.offsets + correction
+
+    def _pad_offsets(self):
+        padding = np.zeros((len(self) - len(self.offsets), 3), dtype=DTYPE_OFFSET)
+        self.offsets = np.vstack((self.offsets, padding))
+
+    def __hash__(self):
+        return hash((tuple(p.tobytes() for p in self.pieces), self.offsets.tobytes()))
 
     def __len__(self):
         return len(self.pieces)
+
+    def __eq__(self, other):
+        return all(
+            np.all(s == o) for s, o in zip(self.pieces, other.pieces, strict=True)
+        ) and np.all(self.offsets == other.offsets)
 
     @property
     def bounds(self):
