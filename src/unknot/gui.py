@@ -1,12 +1,13 @@
 import abc
 
 import matplotlib.pyplot as plt
+import networkx as nx
 import numpy as np
 
 
 class Visualizer(abc.ABC):
     @abc.abstractmethod
-    def show(self, puzzle, title=None):
+    def show(self):
         pass
 
 
@@ -30,4 +31,10 @@ class Matplotlib(Visualizer):
         # Plot and show the puzzle
         ax.voxels(voxels, facecolors=facecolors, edgecolor="black")
         ax.set_aspect("equal")
+        plt.show()
+
+
+class NetworkX(Visualizer):
+    def show(self, graph):
+        nx.draw_networkx(graph, with_labels=False, node_size=50)
         plt.show()

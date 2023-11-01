@@ -1,3 +1,3 @@
-from . import gui, parse, puzzle
+from . import graph, gui, parse, puzzle
 
-__all__ = ["gui", "parse", "puzzle"]
+__all__ = ["graph", "gui", "parse", "puzzle"]
