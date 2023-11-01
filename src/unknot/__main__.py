@@ -18,7 +18,7 @@ def main_show(args):
 parser = argparse.ArgumentParser(
     prog="unknot", description="Toolkit for analyzing mechanical disassembly puzzles"
 )
-subparsers = parser.add_subparsers(title="subcommands")
+subparsers = parser.add_subparsers(title="subcommands", required=True)
 
 # show subcommand parser
 parser_show_msg = "visualize a puzzle"
