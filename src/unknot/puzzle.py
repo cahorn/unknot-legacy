@@ -59,7 +59,21 @@ class Puzzle:
             array[bbox][piece] = index
         return array
 
-    def collisions(self, axis, delta=math.inf):
+    def disassemblies(self):
+        return [disassembly for disassembly in self._valid_moves()]
+
+    def neighbors(self):
+        neighbors = []
+        disassemblies = self.disassemblies()
+        for pieces, axis in self._valid_moves(1):
+            if (pieces, axis) in disassemblies:
+                continue
+            new_offsets = self.offsets.copy()
+            new_offsets[(pieces, (axis,) * len(pieces))] += 1
+            neighbors.append(Puzzle(self.pieces, new_offsets))
+        return neighbors
+
+    def _collisions(self, axis, delta=math.inf):
         def collisions1d(pieces):
             result = collections.defaultdict(set)
             # Iterate through the pieces, tracking the space to the previous piece
@@ -79,20 +93,20 @@ class Puzzle:
         collisions = np.apply_along_axis(collisions1d, axis, self.asarray()).flatten()
         return {k: set.union(*[c[k] for c in collisions]) for k in range(len(self))}
 
-    def neighbors(self):
+    def _valid_moves(self, delta=math.inf):
         def inverted(dict):
             inverted = collections.defaultdict(set)
             for k, v in dict.items():
                 inverted[v].add(k)
             return inverted
 
-        neighbors = []
+        moves = []
         for axis in range(3):
             # Construct a directed collision graph
             collisions = nx.DiGraph()
             collisions.add_nodes_from(range(len(self)))
             collisions.add_edges_from(
-                (a, b) for a, s in self.collisions(axis, 1).items() for b in s
+                (a, b) for a, s in self._collisions(axis, delta).items() for b in s
             )
             # Group pieces that must move together based on collision dependencies
             groups = nx.condensation(collisions)
@@ -100,13 +114,8 @@ class Puzzle:
                 # Find the smallest subgroups of all pieces that can move immediately
                 leaves = list(filter(lambda n: not groups.out_edges(n), groups))
                 pieces_of = inverted(groups.graph["mapping"])
-                for leaf in leaves:
-                    pieces = tuple(pieces_of[leaf])
-                    # Create new neighbors formed by moving those groups
-                    new_offsets = self.offsets.copy()
-                    new_offsets[(pieces, (axis,) * len(pieces))] += 1
-                    neighbors.append(Puzzle(self.pieces, new_offsets))
-        return neighbors
+                moves.extend((tuple(pieces_of[leaf]), axis) for leaf in leaves)
+        return moves
 
 
 def validate_offsets(offsets, only_positive=False):
